@@ -182,6 +182,16 @@ export { HeaderJSON, Header } from "./Header";
  * most one channel and at most one instrument. This means splitting up tracks
  * that contain more than one channel or instrument.
  */
+const channelEventTypes = new Set<MidiEvent["type"]>([
+	"noteOff",
+	"noteOn",
+	"noteAftertouch",
+	"controller",
+	"programChange",
+	"channelAftertouch",
+	"pitchBend",
+]);
+
 function splitTracks(tracks: Array<MidiEvent[]>): Array<MidiEvent[]> {
 	const newTracks = [];
 
@@ -195,10 +205,11 @@ function splitTracks(tracks: Array<MidiEvent[]>): Array<MidiEvent[]> {
 		for (const event of tracks[i]) {
 			let targetTrack = defaultTrack;
 
-			// If the event has a channel, we need to find that channel's current
-			// program number and the appropriate track for this [program, channel]
-			// pair.
-			const channel = (event as (MidiEvent & { channel?: number })).channel;
+			// Only channel messages participate in channel/program state. In
+			// particular, channelPrefix is a meta event even though it has a
+			// channel property and must not change the state used for later
+			// Channel messages.
+			const channel = getChannelEventChannel(event);
 			if (channel !== undefined) {
 				if (event.type === "programChange") {
 					currentProgram[channel] = event.programNumber;
@@ -224,4 +235,17 @@ function splitTracks(tracks: Array<MidiEvent[]>): Array<MidiEvent[]> {
 	}
 
 	return newTracks;
+}
+
+/**
+ * Return the MIDI channel for a channel message. Meta events such as
+ * `channelPrefix` may expose a channel number, but they are not Channel
+ * messages and must not affect channel/program track selection.
+ */
+function getChannelEventChannel(event: MidiEvent): number | undefined {
+	if ((event as { meta?: boolean }).meta || !channelEventTypes.has(event.type)) {
+		return undefined;
+	}
+
+	return (event as MidiEvent & { channel?: number }).channel;
 }

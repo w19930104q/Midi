@@ -1,4 +1,5 @@
 import { expect } from "chai";
+import { writeMidi } from "midi-file";
 import { readFileSync, unlinkSync, writeFileSync } from "fs";
 import { resolve } from "path";
 import { Midi } from "../src/Midi";
@@ -42,6 +43,86 @@ context("Midi", () => {
 				time: 0
 			});
 			expect(track.notes).to.have.length(1);
+		});
+	});
+
+	describe("meta events with channel state", () => {
+		it("keeps section and lyric events from changing drum channel grouping", () => {
+			const midi = new Midi(writeMidi({
+				header: {
+					format: 1,
+					numTracks: 3,
+					ticksPerBeat: 480,
+				},
+				tracks: [
+					[
+						{ deltaTime: 0, type: "trackName", meta: true, text: "Conductor" },
+						{ deltaTime: 0, type: "setTempo", meta: true, microsecondsPerBeat: 500000 },
+						{ deltaTime: 10000, type: "endOfTrack", meta: true },
+					],
+					[
+						{ deltaTime: 0, type: "trackName", meta: true, text: "Piano" },
+						{ deltaTime: 0, type: "programChange", channel: 0, programNumber: 0 },
+						{ deltaTime: 0, type: "noteOn", channel: 0, noteNumber: 60, velocity: 90 },
+						{ deltaTime: 240, type: "noteOff", channel: 0, noteNumber: 60, velocity: 64 },
+						{ deltaTime: 720, type: "noteOn", channel: 0, noteNumber: 64, velocity: 90 },
+						{ deltaTime: 120, type: "noteOff", channel: 0, noteNumber: 64, velocity: 64 },
+						{ deltaTime: 600, type: "endOfTrack", meta: true },
+					],
+					[
+						{ deltaTime: 0, type: "trackName", meta: true, text: "Drum" },
+						{ deltaTime: 0, type: "marker", meta: true, text: "Verse" },
+						{ deltaTime: 0, type: "lyrics", meta: true, text: "Verse line" },
+						{ deltaTime: 0, type: "channelPrefix", meta: true, channel: 9 },
+						{ deltaTime: 0, type: "programChange", channel: 9, programNumber: 0 },
+						{ deltaTime: 0, type: "noteOn", channel: 9, noteNumber: 36, velocity: 100 },
+						{ deltaTime: 120, type: "noteOff", channel: 9, noteNumber: 36, velocity: 64 },
+						{ deltaTime: 840, type: "marker", meta: true, text: "Chorus" },
+						{ deltaTime: 0, type: "lyrics", meta: true, text: "Chorus line" },
+						{ deltaTime: 0, type: "channelPrefix", meta: true, channel: 0 },
+						{ deltaTime: 0, type: "noteOn", channel: 9, noteNumber: 38, velocity: 110 },
+						{ deltaTime: 120, type: "noteOff", channel: 9, noteNumber: 38, velocity: 64 },
+						{ deltaTime: 360, type: "noteOn", channel: 9, noteNumber: 42, velocity: 120 },
+						{ deltaTime: 120, type: "noteOff", channel: 9, noteNumber: 42, velocity: 64 },
+						{ deltaTime: 440, type: "endOfTrack", meta: true },
+					],
+				],
+			}));
+
+			expect(midi.tracks).to.have.length(2);
+			expect(midi.tracks[0].name).to.equal("Piano");
+			expect(midi.tracks[0].channel).to.equal(0);
+			expect(midi.tracks[1].name).to.equal("Drum");
+			expect(midi.tracks[1].channel).to.equal(9);
+			expect(midi.tracks[1].instrument.percussion).to.equal(true);
+			expect(midi.tracks[1].notes.map(note => [note.midi, note.ticks])).to.deep.equal([
+				[36, 0],
+				[38, 960],
+				[42, 1440],
+			]);
+			expect(midi.header.meta.map(event => event.text)).to.include.members([
+				"Verse",
+				"Verse line",
+				"Chorus",
+				"Chorus line",
+			]);
+
+			const resaved = new Midi(midi.toArray());
+			expect(resaved.tracks).to.have.length(2);
+			expect(resaved.tracks[0].channel).to.equal(0);
+			expect(resaved.tracks[1].name).to.equal("Drum");
+			expect(resaved.tracks[1].channel).to.equal(9);
+			expect(resaved.tracks[1].notes.map(note => [note.midi, note.ticks])).to.deep.equal([
+				[36, 0],
+				[38, 960],
+				[42, 1440],
+			]);
+			expect(resaved.header.meta.map(event => event.text)).to.include.members([
+				"Verse",
+				"Verse line",
+				"Chorus",
+				"Chorus line",
+			]);
 		});
 	});
 
