@@ -127,7 +127,17 @@ export class Midi {
 	 * Encode the MIDI as a Uint8Array.
 	 */
 	toArray(): Uint8Array {
-		return encode(this);
+		return encode(this, 1);
+	}
+
+	/**
+	 * Encode all of the tracks as a single Format 0 track. Each source track is
+	 * given its own MIDI channel when the source channels collide so
+	 * overlapping notes and channel controllers keep their source-track
+	 * identity.
+	 */
+	toFormat0Array(): Uint8Array {
+		return encode(this, 0);
 	}
 
 	/**

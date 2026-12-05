@@ -97,6 +97,7 @@ export class Track {
 				const offIndex = noteOffs.findIndex(
 					(note) =>
 						note.noteNumber === currentNote.noteNumber &&
+						note.channel === currentNote.channel &&
 						note.absoluteTime >= currentNote.absoluteTime
 				);
 
@@ -294,7 +295,7 @@ export class Track {
 		json.pitchBends.forEach((pb) => {
 			this.addPitchBend({
 				value: pb.value,
-				ticks: pb.value,
+				ticks: pb.ticks,
 				time: pb.time
 			});
 		});

@@ -165,6 +165,20 @@ track.addNote({
 fs.writeFileSync("output.mid", new Buffer(midi.toArray()))
 ```
 
+### Format 0
+
+Older players may only accept one MIDI track. Format 0 keeps all of the events
+in that track, but MIDI still separates voices and channel controllers by
+channel. `toFormat0Array` preserves each source track's channel when possible,
+assigns a free channel when source tracks would otherwise share one, and keeps
+percussion on channel 10.
+
+```javascript
+// returns a new Uint8Array without changing the tracks on `midi`
+const format0 = midi.toFormat0Array()
+fs.writeFileSync("format-0.mid", new Buffer(format0))
+```
+
 ### Acknowledgment
 
 Thank you [midi-file](https://github.com/carter-thaxton/midi-file)!
