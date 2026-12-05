@@ -3,6 +3,8 @@ import { search } from "./BinarySearch";
 
 const privatePPQMap = new WeakMap<Header, number>();
 
+const DEFAULT_TEMPO_BPM = 120;
+
 export interface TempoEvent {
 	ticks: number;
 	bpm: number;
@@ -173,8 +175,14 @@ export class Header {
 		// Make sure it's sorted;
 		this.tempos.sort((a, b) => a.ticks - b.ticks);
 		this.tempos.forEach((event, index) => {
+			// For the first event, the interval before it uses the MIDI default
+			// tempo unless that event is at tick 0 and therefore starts the map.
 			const lastBPM =
-				index > 0 ? this.tempos[index - 1].bpm : this.tempos[0].bpm;
+				index > 0
+					? this.tempos[index - 1].bpm
+					: event.ticks === 0
+						? this.tempos[0].bpm
+						: DEFAULT_TEMPO_BPM;
 			const beats = event.ticks / this.ppq - lastEventBeats;
 			const elapsedSeconds = (60 / lastBPM) * beats;
 

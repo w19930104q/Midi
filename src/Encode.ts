@@ -163,6 +163,15 @@ function encodeText(
 	} as (MidiTextEvent & WithAbsoluteTime);
 }
 
+function encodeEndOfTrack(ticks: number): (MidiEndOfTrackEvent & WithAbsoluteTime) {
+	return {
+		absoluteTime: ticks,
+		deltaTime: 0,
+		meta: true,
+		type: "endOfTrack",
+	};
+}
+
 /**
  * Convert the MIDI object to an array.
  */
@@ -193,18 +202,29 @@ export function encode(midi: Midi): Uint8Array {
 			],
 			// The remaining tracks.
 			...midi.tracks.map((track) => {
-				return [
+				const events: Array<MidiEvent & WithAbsoluteTime> = [
 					// Add the name
 					encodeTrackName(track.name),
 					// the instrument
 					encodeInstrument(track),
 					// add the notes
-					...encodeNotes(track),
+					...(encodeNotes(track) as Array<MidiEvent & WithAbsoluteTime>),
 					// and the control changes
-					...encodeControlChanges(track),
+					...(encodeControlChanges(track) as Array<MidiEvent & WithAbsoluteTime>),
 					// and the pitch bends.
-					...encodePitchBends(track)
+					...(encodePitchBends(track) as Array<MidiEvent & WithAbsoluteTime>),
 				];
+
+				const lastEventTick = events.reduce(
+					(maxTick, event) => Math.max(maxTick, event.absoluteTime),
+					0
+				);
+				const endOfTrackTicks = Math.max(
+					track.endOfTrackTicks ?? 0,
+					lastEventTick
+				);
+				events.push(encodeEndOfTrack(endOfTrackTicks));
+				return events;
 			}),
 		],
 	};
@@ -220,12 +240,15 @@ export function encode(midi: Midi): Uint8Array {
 			delete note.absoluteTime;
 		});
 
-		// End of track.
-		track.push({
-			deltaTime: 0,
-			meta: true,
-			type: "endOfTrack",
-		} as (MidiEndOfTrackEvent & WithAbsoluteTime));
+		// Tracks built from the domain objects already carry their source end
+		// tick. Add the required terminator only to the conductor track.
+		if (!track.some(event => event.type === "endOfTrack")) {
+			track.push({
+				deltaTime: 0,
+				meta: true,
+				type: "endOfTrack",
+			} as (MidiEndOfTrackEvent & WithAbsoluteTime));
+		}
 		return track;
 	});
 

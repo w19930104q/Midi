@@ -220,6 +220,13 @@ function splitTracks(tracks: Array<MidiEvent[]>): Array<MidiEvent[]> {
 			}
 
 			newTracks[targetTrack].push(event);
+
+			if (event.type === "endOfTrack") {
+				// Each channel/program split ends at the original track's end tick.
+				for (let trackIndex = defaultTrack + 1; trackIndex < newTracks.length; trackIndex++) {
+					newTracks[trackIndex].push(event);
+				}
+			}
 		}
 	}
 
