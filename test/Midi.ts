@@ -1,6 +1,8 @@
 import { expect } from "chai";
 import { readFileSync, unlinkSync, writeFileSync } from "fs";
 import { resolve } from "path";
+import type { MidiUnknownEvent } from "midi-file";
+import { parseMidi, writeMidi } from "midi-file";
 import { Midi } from "../src/Midi";
 // add fetch to the window so that the fetch function could work
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -55,6 +57,108 @@ context("Midi", () => {
 		it("has a duration in ticks", () => {
 			const midi = new Midi(readFileSync(resolve(__dirname, "./midi/debussy/childrens_corner_1.mid")));
 			expect(midi.durationTicks).to.equal(144240);
+		});
+
+		it("rejects a truncated file without changing an existing MIDI or its input", () => {
+			const validFile = new Uint8Array(readFileSync(resolve(__dirname, "./midi/bach/bach_846.mid")));
+			const existingMidi = new Midi(validFile);
+			const existingMidiJSON = existingMidi.toJSON();
+			const inputSnapshot = Array.from(validFile);
+			const truncatedLengths = [
+				validFile.length - 1,
+				validFile.length - 10,
+				Math.floor(validFile.length * 0.9),
+				Math.floor(validFile.length / 2),
+			];
+
+			truncatedLengths.forEach(length => {
+				const truncatedFile = validFile.slice(0, length);
+				const truncatedSnapshot = Array.from(truncatedFile);
+
+				expect(() => new Midi(truncatedFile)).to.throw(/Incomplete MIDI file/);
+				expect(Array.from(truncatedFile)).to.deep.equal(truncatedSnapshot);
+			});
+
+			expect(Array.from(validFile)).to.deep.equal(inputSnapshot);
+			expect(existingMidi.toJSON()).to.deep.equal(existingMidiJSON);
+
+			const repairedMidi = new Midi(validFile.slice().buffer);
+			expect(repairedMidi.tracks.length).to.equal(existingMidi.tracks.length);
+			expect(repairedMidi.toJSON()).to.deep.equal(existingMidiJSON);
+		});
+
+		it("rejects a complete track chunk that is missing its endOfTrack event", () => {
+			const midiFile = Uint8Array.from(writeMidi({
+				header: {
+					format: 0,
+					numTracks: 1,
+					ticksPerBeat: 480,
+				},
+				tracks: [
+					[
+						{
+							deltaTime: 0,
+							meta: true,
+							type: "endOfTrack",
+						},
+					],
+				],
+			}));
+			const missingEndOfTrack = midiFile.subarray(0, midiFile.length - 4);
+			new DataView(missingEndOfTrack.buffer).setUint32(18, missingEndOfTrack.length - 22);
+
+			expect(() => new Midi(missingEndOfTrack)).to.throw(/missing an endOfTrack event/);
+		});
+
+		it("parses a valid file containing an unknown meta event", () => {
+			const midiFile = Uint8Array.from(writeMidi({
+				header: {
+					format: 0,
+					numTracks: 1,
+					ticksPerBeat: 480,
+				},
+				tracks: [
+					[
+						{
+							data: [1, 2, 3],
+							deltaTime: 0,
+							meta: true,
+							metatypeByte: 0x4d,
+							type: "unknownMeta",
+						},
+						{
+							channel: 0,
+							deltaTime: 0,
+							noteNumber: 60,
+							type: "noteOn",
+							velocity: 100,
+						},
+						{
+							channel: 0,
+							deltaTime: 480,
+							noteNumber: 60,
+							type: "noteOff",
+							velocity: 0,
+						},
+						{
+							deltaTime: 0,
+							meta: true,
+							type: "endOfTrack",
+						},
+					],
+				],
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			} as any));
+
+			const parsedMidi = parseMidi(midiFile);
+			const unknownEvent = parsedMidi.tracks[0][0] as MidiUnknownEvent;
+			expect(unknownEvent.type).to.equal("unknownMeta");
+			expect(Array.from(unknownEvent.data)).to.deep.equal([1, 2, 3]);
+
+			const midi = new Midi(midiFile);
+			expect(midi.tracks).to.have.length(1);
+			expect(midi.tracks[0].notes).to.have.length(1);
+			expect(midi.tracks[0].notes[0].midi).to.equal(60);
 		});
 	});
 

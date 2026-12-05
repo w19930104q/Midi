@@ -8,6 +8,7 @@ import { parseMidi } from "midi-file";
 import { Header, HeaderJSON } from "./Header";
 import { Track, TrackJSON } from "./Track";
 import { encode } from "./Encode";
+import { validateMidiFile } from "./MidiFileValidator";
 
 /**
  * The main midi parsing class.
@@ -52,8 +53,15 @@ export class Midi {
 				? new Uint8Array(midiArray)
 				: midiArray;
 
+			// Reject truncated files before parsing so a failed import cannot
+			// produce a partially initialized Midi object.
+			validateMidiFile(midiArrayLike);
+
 			// Parse MIDI data.
 			midiData = parseMidi(midiArrayLike);
+			if (midiData.tracks.length !== midiData.header.numTracks) {
+				throw new Error("Incomplete MIDI file: not all declared tracks were parsed");
+			}
 
 			// Add the absolute times to each of the tracks.
 			midiData.tracks.forEach(track => {
